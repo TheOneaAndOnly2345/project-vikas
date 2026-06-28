@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Project Vikas — Access to Justice</title>
+
+<!--
+  ============================================================
+  PROJECT VIKAS — a cinematic scroll-driven WebGL experience
+  Single self-contained file. No build step.
+  ------------------------------------------------------------
+  LOGO: place the V/Vikas logo at  ./logo.png  (project root).
+        It is used in the intro (animated) and the header.
+        If missing, it gracefully hides.
+  FONTS: brand fonts (Equinox / Gondens / Perisian) are licensed
+        display faces with no free CDN. Italiana + Outfit are
+        close stand-ins. Swap by hosting woff2 + editing
+        --font-display / --font-body.
+  ============================================================
+-->
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Italiana&family=Outfit:wght@200;300;400;500;600&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap');
+
+:root{
+  --bg:#0a0908;
+  --accent:#e8b53f;          /* brighter amber-gold */
+  --accent-soft:#f0c860;
+  --ink:#fbf7ef;             /* bright warm off-white */
+  --body:#e9e1d2;            /* readable body text */
+  --muted:#c9bfae;
+  --line:rgba(232,181,63,0.16);
+  --font-display:'Italiana', serif;
+  --font-body:'Outfit', sans-serif;
+  --font-editorial:'Cormorant Garamond', serif;
+  --shadow:0 2px 24px rgba(0,0,0,0.85);
+}
+
+*{ margin:0; padding:0; box-sizing:border-box; user-select:none; }
+*{ cursor:none !important; }
+
+html,body{
+  width:100%;
+  background-color:var(--bg);
+  -ms-overflow-style:none;
+  scrollbar-width:none;
+}
+body{
+  min-height:1000vh;
+  font-family:var(--font-body);
+  color:var(--ink);
+  overflow-x:hidden;
+  cursor:none;
+  background:radial-gradient(125% 100% at 50% 28%, #16110a 0%, #0a0807 55%, #050403 100%);
+}
+
+/* cinematic story backdrops */
+#scenes{ position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
+.scene{
+  position:absolute; inset:-6%; background-size:cover; background-position:center; opacity:0;
+  will-change:opacity, transform;
+  animation:kenburns 26s ease-in-out infinite alternate;
+}
+.scene:nth-child(2){ animation-delay:-6s; } .scene:nth-child(3){ animation-delay:-13s; } .scene:nth-child(4){ animation-delay:-19s; }
+@keyframes kenburns{ 0%{ transform:scale(1.06) translate(0,0); } 100%{ transform:scale(1.16) translate(-2%,-2%); } }
+::-webkit-scrollbar{ display:none; width:0; }
+html.intro-lock, body.intro-lock{ height:100%; overflow:hidden; }
+
+#webgl{ position:fixed; top:0; left:0; width:100%; height:100%; z-index:1; outline:none; }
+
+/* keep only the WebGL ambiance visible during the intro */
+body.intro-lock .cinematic-container,
+body.intro-lock .grid-lines,
+body.intro-lock .grid-horizontal-line,
+body.intro-lock .story-progress{ opacity:0 !important; transition:opacity 1s ease; pointer-events:none; }
+
+/* stage fx */
+.stage-fx{
+  position:fixed; inset:0; z-index:4; pointer-events:none;
+  background:radial-gradient(125% 85% at 50% 42%, transparent 50%, rgba(0,0,0,0.6) 100%);
+  mix-blend-mode:multiply;
+}
+.grain{
+  position:fixed; inset:-50%; z-index:6; pointer-events:none; opacity:0.045;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grain .6s steps(2) infinite;
+}
+@keyframes grain{ 0%{transform:translate(0,0)} 50%{transform:translate(-4%,3%)} 100%{transform:translate(3%,-2%)} }
+
+/* ===== cursor ===== */
+.cursor-inner{ position:fixed; top:0; left:0; width:5px; height:5px; background:var(--accent);
+  border-radius:50%; transform:translate(-50%,-50%); pointer-events:none; z-index:9999; mix-blend-mode:screen; }
+.cursor-outer{ position:fixed; top:0; left:0; width:38px; height:38px; border:1.5px solid rgba(232,181,63,0.6);
+  border-radius:50%; transform:translate(-50%,-50%); pointer-events:none; z-index:9998;
+  transition:width .35s cubic-bezier(.16,1,.3,1), height .35s cubic-bezier(.16,1,.3,1), border-color .35s, background .35s; }
+.cursor-outer.hover{ width:62px; height:62px; border-color:rgba(232,181,63,0.95); background:rgba(232,181,63,0.08); }
+
+/* ===== overlay layer ===== */
+.cinematic-container{
+  position:fixed; top:0; left:0; width:100%; height:100%;
+  z-index:10; pointer-events:none;
+  display:flex; flex-direction:column; justify-content:space-between;
+  padding:0 64px 56px 64px; box-sizing:border-box;
+}
+
+/* header */
+.main-header{ display:flex; justify-content:space-between; align-items:center; width:100%; z-index:20; pointer-events:auto; padding:24px 0; }
+.brand{ display:flex; align-items:center; gap:13px; }
+.brand .brand-logo{ height:46px; width:auto; animation:logoGlowPulse 4.5s ease-in-out infinite; transition:transform .4s cubic-bezier(.16,1,.3,1); }
+.brand .brand-logo-slot{ display:inline-block; width:42px; height:42px; }
+@keyframes logoGlowPulse{ 0%,100%{ filter:drop-shadow(0 0 8px rgba(232,181,63,0.3)); } 50%{ filter:drop-shadow(0 0 20px rgba(232,181,63,0.7)); } }
+
+/* the ONE brand logo that flies around the site as you scroll (true colours, DOM = pixel-perfect) */
+.logo-rover{ position:fixed; left:0; top:0; width:120px; height:auto; z-index:8; pointer-events:none;
+  transform:translate(-50%,-50%); will-change:left,top,width;
+  filter:drop-shadow(0 0 18px rgba(232,181,63,0.45)); opacity:0; transition:opacity .8s ease; }
+.logo-rover.show{ opacity:1; }
+/* during the intro (and the reveal fade) the logo rides above the black overlay so it never disappears */
+body.intro-lock .logo-rover, body.revealing .logo-rover{ z-index:9050; }
+
+/* the custom cursor becomes a grab handle when dragging the sculpture */
+.cursor-outer.grab{ width:74px; height:74px; border-color:rgba(232,181,63,1); background:rgba(232,181,63,0.12); }
+
+/* intro logo dissolves up into the scene on ENTER */
+.intro.gone .logo-img{ animation:none; opacity:0; transform:translateY(-40px) scale(1.6); filter:blur(18px) drop-shadow(0 0 50px rgba(232,181,63,0.6));
+  transition:transform 1.5s cubic-bezier(.7,0,.2,1), opacity 1.3s ease, filter 1.5s ease; }
+.brand .brand-word{ font-size:14px; font-weight:600; letter-spacing:6px; text-transform:uppercase; color:var(--ink); }
+.brand .brand-mark{ width:9px; height:9px; border-radius:50%; background:var(--accent); box-shadow:0 0 12px 2px rgba(232,181,63,0.6); }
+.header-nav{ display:flex; align-items:center; gap:22px; }
+.nav-link{ position:relative; color:var(--muted); text-decoration:none; font-size:10px; text-transform:uppercase;
+  letter-spacing:2.5px; font-weight:500; transition:color .35s; text-shadow:var(--shadow); }
+.nav-link::after{ content:''; position:absolute; left:0; bottom:-6px; width:0; height:1px; background:var(--accent); transition:width .4s cubic-bezier(.16,1,.3,1); }
+.nav-link:hover{ color:var(--ink); } .nav-link:hover::after{ width:100%; }
+.nav-dot{ width:3px; height:3px; background:rgba(232,181,63,0.3); border-radius:50%; }
+.contact-btn{ display:inline-flex; align-items:center; gap:10px; padding:11px 26px; background:var(--accent); color:#1a1407;
+  text-decoration:none; font-size:10px; text-transform:uppercase; letter-spacing:1.5px; font-weight:700; border-radius:24px;
+  transition:transform .4s cubic-bezier(.16,1,.3,1), box-shadow .4s, background .3s; }
+.contact-btn .btn-circle{ width:6px; height:6px; border:1px solid #1a1407; border-radius:50%; transition:transform .4s; }
+.contact-btn:hover{ background:#f6c84e; box-shadow:0 10px 40px -8px rgba(232,181,63,0.6); }
+.contact-btn:hover .btn-circle{ transform:scale(1.6); }
+
+/* ===== chapters ===== */
+.chapter{
+  position:absolute; pointer-events:none; max-width:560px;
+  opacity:0; visibility:hidden; transition:opacity .8s cubic-bezier(.25,1,.5,1), visibility .8s;
+}
+.chapter.active{ opacity:1; visibility:visible; }
+/* readability scrim behind every text block */
+.chapter::before{
+  content:''; position:absolute; inset:-60px -90px -60px -90px; z-index:-1; pointer-events:none;
+  background:radial-gradient(ellipse 75% 75% at 35% 55%, rgba(5,4,3,0.9), rgba(5,4,3,0.55) 48%, rgba(5,4,3,0) 78%);
+  opacity:0; transition:opacity .8s ease;
+}
+.chapter.active::before{ opacity:1; }
+.chapter.side-right::before{ background:radial-gradient(ellipse 75% 75% at 65% 55%, rgba(5,4,3,0.9), rgba(5,4,3,0.55) 48%, rgba(5,4,3,0) 78%); }
+.chapter.side-center::before{ background:radial-gradient(ellipse 80% 80% at 50% 55%, rgba(5,4,3,0.92), rgba(5,4,3,0.6) 50%, rgba(5,4,3,0) 80%); }
+
+.eyebrow{ display:inline-flex; align-items:center; gap:10px; font-size:10.5px; letter-spacing:4px; text-transform:uppercase;
+  color:var(--accent-soft); font-weight:600; margin-bottom:24px; text-shadow:var(--shadow);
+  opacity:0; transform:translateY(20px); transition:opacity .9s cubic-bezier(.25,1,.5,1), transform .9s cubic-bezier(.25,1,.5,1); transition-delay:.15s; }
+.eyebrow::before{ content:''; width:34px; height:1px; background:var(--accent-soft); display:inline-block; }
+.chapter.active .eyebrow{ opacity:1; transform:translateY(0); }
+
+.chapter-title{ font-family:var(--font-display); font-size:clamp(46px,7.6vw,116px); line-height:0.98; font-weight:400;
+  letter-spacing:1.5px; margin-bottom:26px; color:var(--ink); text-shadow:0 2px 30px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.6); }
+.chapter-title .word{ display:inline-block; }
+.chapter-title .char{ display:inline-block; opacity:0; transform:translateY(54px); filter:blur(14px);
+  transition:opacity .9s cubic-bezier(.25,1,.5,1), transform .9s cubic-bezier(.25,1,.5,1), filter .9s cubic-bezier(.25,1,.5,1); }
+.chapter.active .chapter-title .char{ opacity:1; transform:translateY(0); filter:blur(0); }
+
+.chapter-desc{ font-size:16.5px; line-height:1.72; font-weight:400; color:var(--body); letter-spacing:0.2px;
+  text-shadow:var(--shadow); opacity:0; transform:translateY(28px);
+  transition:opacity .9s cubic-bezier(.25,1,.5,1), transform .9s cubic-bezier(.25,1,.5,1); transition-delay:.45s; }
+.chapter.active .chapter-desc{ opacity:1; transform:translateY(0); }
+.chapter.active{ pointer-events:auto; }
+
+/* layout per chapter (alternating, spread out) */
+.chapter.side-left{ left:64px; text-align:left; }
+.chapter.side-right{ right:64px; text-align:right; }
+.chapter.side-center{ left:50%; transform:translateX(-50%); text-align:center; }
+.chapter.anchor-mid{ top:50%; }            /* vertical centering handled in JS-set transform */
+
+#ch-home{ bottom:16%; max-width:720px; }
+#ch-home .chapter-title{ font-size:clamp(54px,9vw,138px); }
+#ch-home .home-sub{ display:flex; gap:44px; flex-wrap:wrap; margin-top:6px; }
+#ch-home .home-sub .chapter-desc{ max-width:300px; }
+
+#ch-about{ top:24%; max-width:540px; }
+#ch-mission{ top:22%; max-width:560px; }
+#ch-mission .mv-row{ display:flex; flex-direction:column; gap:22px; margin-top:4px; }
+#ch-mission .mv-block .mv-label{ font-size:11px; letter-spacing:3px; text-transform:uppercase; color:var(--accent-soft); margin-bottom:8px; font-weight:600; text-shadow:var(--shadow); }
+
+#ch-work{ top:18%; max-width:620px; }
+.work-list{ list-style:none; margin-top:4px; }
+.work-item{ display:flex; gap:18px; padding:15px 0; border-top:1px solid var(--line); align-items:baseline;
+  opacity:0; transform:translateY(24px); transition:opacity .8s cubic-bezier(.25,1,.5,1), transform .8s cubic-bezier(.25,1,.5,1), border-color .5s; }
+.work-item:last-child{ border-bottom:1px solid var(--line); }
+.chapter.active .work-item{ opacity:1; transform:translateY(0); }
+.chapter.active .work-item:nth-child(1){ transition-delay:.45s; }
+.chapter.active .work-item:nth-child(2){ transition-delay:.58s; }
+.chapter.active .work-item:nth-child(3){ transition-delay:.71s; }
+.chapter.active .work-item:nth-child(4){ transition-delay:.84s; }
+.work-item .idx{ font-family:var(--font-display); font-size:18px; color:var(--accent); min-width:30px; }
+.work-item .wbody{ }
+.work-item .wt{ display:block; font-size:14px; font-weight:600; letter-spacing:1px; color:var(--ink); text-transform:uppercase; margin-bottom:4px; text-shadow:var(--shadow); }
+.work-item .wd{ font-size:13.5px; font-weight:400; line-height:1.55; color:var(--body); text-shadow:var(--shadow); }
+.work-item:hover{ border-color:rgba(232,181,63,0.45); }
+
+#ch-team{ top:9%; width:min(560px,86vw); max-width:560px; }
+#ch-team .chapter-title{ text-align:center; font-size:clamp(38px,6vw,88px); margin-bottom:14px; }
+.roster{ display:flex; gap:16px 3%; flex-wrap:wrap; margin-top:8px; justify-content:center; width:100%; }
+.roster-member{ width:31%; text-align:center; opacity:0; transform:translateY(26px); transition:opacity .8s cubic-bezier(.25,1,.5,1), transform .8s cubic-bezier(.25,1,.5,1); }
+.chapter.active .roster-member{ opacity:1; transform:translateY(0); }
+.chapter.active .roster-member:nth-child(1){ transition-delay:.40s; }
+.chapter.active .roster-member:nth-child(2){ transition-delay:.50s; }
+.chapter.active .roster-member:nth-child(3){ transition-delay:.60s; }
+.chapter.active .roster-member:nth-child(4){ transition-delay:.70s; }
+.chapter.active .roster-member:nth-child(5){ transition-delay:.80s; }
+.chapter.active .roster-member:nth-child(6){ transition-delay:.90s; }
+.roster-member .m-photo{ position:relative; width:100%; aspect-ratio:1/1.08; margin:0 auto 10px; border-radius:12px; overflow:hidden;
+  border:1px solid rgba(232,181,63,0.35); display:flex; align-items:center; justify-content:center;
+  background:radial-gradient(circle at 40% 30%, rgba(232,181,63,0.2), rgba(255,255,255,0.02));
+  box-shadow:0 12px 36px -16px rgba(0,0,0,0.8); transition:transform .45s cubic-bezier(.16,1,.3,1), box-shadow .45s; }
+.roster-member .m-photo img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.roster-member .m-photo .m-mono{ font-family:var(--font-display); font-size:46px; color:var(--accent-soft); }
+.roster-member:hover .m-photo{ transform:translateY(-4px); box-shadow:0 18px 44px -14px rgba(232,181,63,0.5); }
+.roster-member .m-name{ font-size:14px; letter-spacing:1.2px; font-weight:500; margin-bottom:4px; color:var(--ink); text-shadow:var(--shadow); }
+.roster-member .m-role{ font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--accent-soft); text-shadow:var(--shadow); }
+.roster-member .m-desc{ font-size:11.5px; line-height:1.5; color:var(--body); margin-top:7px; text-shadow:var(--shadow); }
+
+#ch-involved{ top:24%; max-width:520px; }
+.involved-actions{ display:flex; gap:13px; justify-content:flex-end; margin-top:28px; flex-wrap:wrap; }
+.ghost-btn{ display:inline-flex; align-items:center; gap:10px; padding:13px 26px; border:1px solid rgba(232,181,63,0.55);
+  border-radius:26px; color:var(--ink); text-decoration:none; font-size:10.5px; letter-spacing:2px; text-transform:uppercase;
+  font-weight:500; text-shadow:var(--shadow); transition:background .4s, border-color .4s, color .4s, transform .4s cubic-bezier(.16,1,.3,1); }
+.ghost-btn:hover{ background:var(--accent); color:#1a1407; border-color:var(--accent); transform:translateY(-2px); }
+
+#ch-contact{ top:20%; max-width:500px; }
+.contact-form{ margin-top:6px; max-width:480px; }
+.field{ position:relative; margin-bottom:20px; }
+.field input, .field textarea{ width:100%; background:rgba(0,0,0,0.25); border:none; border-bottom:1px solid rgba(232,181,63,0.3);
+  padding:12px 12px; color:var(--ink); font-family:var(--font-body); font-size:15px; font-weight:400; letter-spacing:0.3px; transition:border-color .4s, background .4s; border-radius:4px 4px 0 0; }
+.field textarea{ resize:none; min-height:64px; }
+.field input::placeholder, .field textarea::placeholder{ color:rgba(201,191,174,0.65); }
+.field input:focus, .field textarea:focus{ outline:none; border-color:var(--accent); background:rgba(0,0,0,0.4); }
+.send-btn{ margin-top:4px; display:inline-flex; align-items:center; gap:10px; padding:13px 30px; background:var(--accent); color:#1a1407;
+  border:none; border-radius:26px; font-family:var(--font-body); font-size:10.5px; letter-spacing:2px; text-transform:uppercase; font-weight:700;
+  transition:transform .4s cubic-bezier(.16,1,.3,1), box-shadow .4s, background .3s; }
+.send-btn:hover{ background:#f6c84e; box-shadow:0 12px 40px -10px rgba(232,181,63,0.6); }
+
+#ch-donate{ bottom:20%; max-width:820px; }
+#ch-donate .chapter-desc{ margin:0 auto; max-width:540px; }
+.donate-btn{ margin-top:36px; display:inline-flex; align-items:center; gap:14px; padding:18px 46px; background:var(--accent); color:#1a1407;
+  text-decoration:none; border-radius:34px; font-size:13px; letter-spacing:2.5px; text-transform:uppercase; font-weight:700;
+  transition:transform .45s cubic-bezier(.16,1,.3,1), box-shadow .45s, background .3s; box-shadow:0 14px 50px -14px rgba(232,181,63,0.7); }
+.donate-btn:hover{ background:#f8cf55; transform:scale(1.04); box-shadow:0 20px 70px -14px rgba(232,181,63,0.9); }
+.donate-foot{ margin-top:40px; font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); opacity:0; text-shadow:var(--shadow); transition:opacity 1s ease .8s; }
+.chapter.active .donate-foot{ opacity:0.85; }
+
+/* every remaining element animates in when its chapter activates */
+.chapter .mv-label{ opacity:0; transform:translateY(20px); transition:opacity .8s cubic-bezier(.25,1,.5,1), transform .8s cubic-bezier(.25,1,.5,1); transition-delay:.4s; }
+.chapter.active .mv-label{ opacity:1; transform:translateY(0); }
+.chapter .field{ opacity:0; transform:translateY(22px); transition:opacity .8s cubic-bezier(.25,1,.5,1), transform .8s cubic-bezier(.25,1,.5,1), border-color .4s, background .4s; }
+.chapter.active .field{ opacity:1; transform:translateY(0); }
+.chapter.active .field:nth-of-type(1){ transition-delay:.45s; }
+.chapter.active .field:nth-of-type(2){ transition-delay:.58s; }
+.chapter.active .field:nth-of-type(3){ transition-delay:.71s; }
+.chapter .ghost-btn{ opacity:0; transition:opacity .7s cubic-bezier(.25,1,.5,1) .55s, background .4s, border-color .4s, color .4s, transform .4s cubic-bezier(.16,1,.3,1); }
+.chapter.active .ghost-btn{ opacity:1; }
+.chapter .send-btn, .chapter .donate-btn{ opacity:0; transition:opacity .7s cubic-bezier(.25,1,.5,1) .65s, background .3s, transform .45s cubic-bezier(.16,1,.3,1), box-shadow .45s; }
+.chapter.active .send-btn, .chapter.active .donate-btn{ opacity:1; }
+
+/* grid + progress */
+.grid-horizontal-line{ position:fixed; top:80px; left:0; right:0; height:1px; background:var(--line); z-index:5; pointer-events:none; }
+.grid-lines{ position:fixed; top:0; left:44px; right:44px; width:calc(100% - 88px); height:100vh; display:flex; justify-content:space-between; z-index:5; pointer-events:none; }
+.grid-line{ position:relative; width:1px; height:100%; background:var(--line); }
+.grid-dot{ position:absolute; left:50%; transform:translate(-50%,-50%); width:5px; height:5px; border-radius:50%; background:rgba(232,181,63,0.45); box-shadow:0 0 6px rgba(232,181,63,0.35); }
+
+.story-progress{ position:fixed; right:44px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:10px; z-index:7; pointer-events:none; }
+.story-dash{ width:2px; height:30px; background:rgba(232,181,63,0.16); border-radius:2px; overflow:hidden; }
+.story-dash-fill{ width:100%; height:0%; background:var(--accent); border-radius:2px; }
+
+.scroll-hint{ position:fixed; bottom:30px; left:50%; transform:translateX(-50%); z-index:11; pointer-events:none;
+  display:flex; flex-direction:column; align-items:center; gap:10px; font-size:9.5px; letter-spacing:3px; text-transform:uppercase; color:var(--muted); opacity:0; transition:opacity 1s ease; }
+.scroll-hint.show{ opacity:0.8; }
+.scroll-hint .bar{ width:1px; height:38px; background:linear-gradient(var(--accent), transparent); position:relative; overflow:hidden; }
+.scroll-hint .bar::after{ content:''; position:absolute; top:-50%; left:0; width:100%; height:50%; background:var(--accent); animation:scrolldrop 1.8s cubic-bezier(.7,0,.3,1) infinite; }
+@keyframes scrolldrop{ 0%{top:-50%} 60%{top:100%} 100%{top:100%} }
+
+/* ============ INTRO ============ */
+.intro{ position:fixed; inset:0; z-index:9000; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:radial-gradient(130% 110% at 50% 55%, #120d07 0%, #070503 58%, #000000 100%);  /* opaque: scene never shows through during the intro */
+  transition:opacity 1.7s cubic-bezier(.7,0,.2,1), visibility 1.7s, background 1s ease; overflow:hidden; }
+.intro.loaded{ background:#000; }   /* hold phase: everything goes black except the logo */
+.intro.gone{ opacity:0; visibility:hidden; pointer-events:none; }
+/* aurora sweep */
+.intro::after{ content:''; position:absolute; inset:-30%; pointer-events:none; opacity:0.85;
+  background:conic-gradient(from 0deg at 50% 50%, transparent 0deg, rgba(232,181,63,0.22) 50deg, transparent 120deg, rgba(255,228,150,0.16) 200deg, transparent 270deg, rgba(232,181,63,0.18) 330deg, transparent 360deg);
+  animation:auroraSpin 13s linear infinite; }
+@keyframes auroraSpin{ to{ transform:rotate(360deg); } }
+
+.intro-mark{ position:absolute; top:8%; left:50%; transform:translateX(-50%); white-space:nowrap;
+  font-size:10px; letter-spacing:8px; text-transform:uppercase; color:var(--accent-soft); opacity:0;
+  animation:introFade 1.2s ease .4s forwards; z-index:2; }
+
+/* intro centre: ring + glow + sweep drawn AROUND the persistent rover logo (logo itself is #logoRover) */
+.intro-center{ position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); width:min(210px,30vw); height:min(210px,30vw); z-index:9001; pointer-events:none; }
+.logo-glow{ position:absolute; inset:-30%; border-radius:50%; pointer-events:none; opacity:0; z-index:-1;
+  background:radial-gradient(circle, rgba(255,221,130,0.55), rgba(232,181,63,0.22) 45%, transparent 68%);
+  animation:glowPulse 2.6s ease-in-out 1.4s infinite, introFade 1.5s ease 1s forwards; }
+/* light sweep across the logo */
+.logo-sweep{ position:absolute; top:0; left:-60%; width:55%; height:100%; pointer-events:none; z-index:3; transform:skewX(-18deg);
+  background:linear-gradient(90deg, transparent, rgba(255,248,228,0.35), transparent); filter:blur(6px);
+  animation:sweep 5.5s cubic-bezier(.7,0,.3,1) 2.4s infinite; }
+@keyframes sweep{ 0%{left:-60%} 26%{left:130%} 100%{left:130%} }
+@keyframes logoIn{ to{ opacity:1; transform:translateY(0) scale(1); } }
+@keyframes logoFloat{ 0%,100%{ transform:translateY(0) rotate(-1.2deg); } 50%{ transform:translateY(-20px) rotate(1.2deg); } }
+@keyframes glowPulse{ 0%,100%{ transform:scale(0.9); opacity:0.5; } 50%{ transform:scale(1.18); opacity:1; } }
+
+.intro-title{ position:absolute; left:50%; top:62%; transform:translateX(-50%); width:100%;
+  font-family:var(--font-display); font-size:clamp(40px,7vw,96px); line-height:1; letter-spacing:5px;
+  color:var(--ink); text-align:center; z-index:2; text-shadow:0 4px 40px rgba(0,0,0,0.85), 0 0 90px rgba(0,0,0,0.7); }
+.intro-title .ichar{ display:inline-block; opacity:0; transform:translateY(60px); filter:blur(16px);
+  animation:icharIn 1.05s cubic-bezier(.25,1,.5,1) forwards; }
+@keyframes icharIn{ to{ opacity:1; transform:translateY(0); filter:blur(0); } }
+.intro-sub{ position:absolute; left:50%; top:75%; transform:translateX(-50%); width:100%; text-align:center;
+  font-size:12px; letter-spacing:4px; text-transform:uppercase; color:var(--body); opacity:0; z-index:2;
+  animation:introFade 1.2s ease 1.6s forwards; }
+/* progress ring drawn around the logo as the world loads */
+.intro-ring{ position:absolute; top:50%; left:50%; width:138%; height:138%; transform:translate(-50%,-50%) rotate(-90deg); pointer-events:none; z-index:1; overflow:visible; }
+.intro-ring circle{ fill:none; }
+.intro-ring .ring-bg{ stroke:rgba(232,181,63,0.12); stroke-width:1; }
+.intro-ring .ring-fg{ stroke:var(--accent); stroke-width:2.2; stroke-linecap:round; stroke-dasharray:590.6; stroke-dashoffset:590.6; filter:drop-shadow(0 0 7px rgba(232,181,63,0.85)); transition:stroke-dashoffset .25s cubic-bezier(.4,0,.2,1); }
+.intro-status{ position:absolute; left:50%; top:81%; transform:translateX(-50%); font-size:10px; letter-spacing:5px; text-transform:uppercase; color:var(--accent-soft); opacity:0; z-index:2; animation:introFade .9s ease 1.6s forwards; min-height:14px; }
+/* expanding ring pulse behind the logo for extra life */
+/* expanding pulse rings radiating from the logo */
+.intro-center::after, .intro-center::before{ content:''; position:absolute; top:50%; left:50%; width:60%; height:60%; transform:translate(-50%,-50%); border-radius:50%; border:1px solid rgba(232,181,63,0.5); pointer-events:none; }
+.intro-center::after{ animation:pulseRing 2.6s ease-out infinite; }
+.intro-center::before{ animation:pulseRing 2.6s ease-out 1.3s infinite; }
+@keyframes pulseRing{ 0%{ transform:translate(-50%,-50%) scale(0.55); opacity:0.85; } 100%{ transform:translate(-50%,-50%) scale(2.8); opacity:0; } }
+
+/* ===== flashier intro fx (beams + twinkles), all fade out on .loaded ===== */
+.intro-fx{ position:absolute; inset:0; z-index:1; pointer-events:none; overflow:hidden; }
+.intro-fx .beam{ position:absolute; top:-40%; left:-30%; width:38%; height:180%; transform:rotate(16deg); filter:blur(16px); opacity:0;
+  background:linear-gradient(90deg, transparent, rgba(255,228,150,0.22), transparent); }
+.intro-fx .beam.b1{ animation:beamSweep 3.6s ease-in-out infinite; }
+.intro-fx .beam.b2{ animation:beamSweep 4.6s ease-in-out 1.2s infinite; }
+.intro-fx .beam.b3{ animation:beamSweep 5.6s ease-in-out 2.4s infinite; }
+@keyframes beamSweep{ 0%{ left:-30%; opacity:0; } 12%{ opacity:0.9; } 55%{ left:120%; opacity:0.4; } 60%,100%{ left:120%; opacity:0; } }
+.intro-fx .twinkle{ position:absolute; inset:0; animation:twinkle 2.1s ease-in-out infinite;
+  background-image:
+    radial-gradient(2px 2px at 18% 28%, rgba(255,240,205,0.95), transparent),
+    radial-gradient(2px 2px at 72% 18%, rgba(255,240,205,0.8), transparent),
+    radial-gradient(1.5px 1.5px at 41% 67%, rgba(255,240,205,0.85), transparent),
+    radial-gradient(2px 2px at 86% 58%, rgba(255,240,205,0.8), transparent),
+    radial-gradient(1.5px 1.5px at 12% 78%, rgba(255,240,205,0.7), transparent),
+    radial-gradient(2px 2px at 61% 86%, rgba(255,240,205,0.85), transparent),
+    radial-gradient(1.5px 1.5px at 91% 33%, rgba(255,240,205,0.75), transparent),
+    radial-gradient(2px 2px at 31% 12%, rgba(255,240,205,0.8), transparent),
+    radial-gradient(1.5px 1.5px at 52% 44%, rgba(255,240,205,0.7), transparent); }
+@keyframes twinkle{ 0%,100%{ opacity:0.2; } 50%{ opacity:0.95; } }
+
+/* phased reveal: hold the logo on black, then fade the real site in */
+.intro.loaded .intro-mark, .intro.loaded .intro-title, .intro.loaded .intro-sub, .intro.loaded .intro-status,
+.intro.loaded .intro-center, .intro.loaded .intro-line, .intro.loaded .intro-fx{ opacity:0 !important; transition:opacity .9s ease; }
+.intro.loaded::after{ opacity:0 !important; transition:opacity .9s ease; }
+.intro.gone{ transition:opacity 1.3s cubic-bezier(.7,0,.2,1), visibility 1.3s; }
+/* podium-style oversized loading counter + base line */
+.intro-counter{ position:absolute; right:48px; bottom:40px; z-index:2; display:flex; align-items:flex-start; gap:6px;
+  font-family:var(--font-display); color:var(--ink); line-height:0.8; opacity:0; animation:introFade 1s ease 1.4s forwards; }
+.intro-counter #introCount{ font-size:clamp(64px,12vw,150px); letter-spacing:-2px; }
+.intro-counter .pct{ font-size:clamp(18px,2.4vw,30px); color:var(--accent-soft); margin-top:8px; }
+.intro-line{ position:absolute; left:0; bottom:0; width:100%; height:2px; background:rgba(232,181,63,0.12); z-index:2; }
+.intro-line-fill{ height:100%; width:0%; background:linear-gradient(90deg, rgba(232,181,63,0.4), var(--accent)); box-shadow:0 0 14px rgba(232,181,63,0.7); }
+@media (max-width:760px){ .intro-counter{ right:22px; bottom:30px; } }
+@keyframes spin{ to{ transform:rotate(360deg); } }
+@keyframes introUp{ to{ opacity:1; transform:translateY(0); } }
+@keyframes introFade{ to{ opacity:1; } }
+
+@media (max-width:820px){
+  .cinematic-container{ padding:0 22px 28px; }
+  .header-nav{ display:none; }
+  .story-progress{ right:14px; }
+  .chapter{ max-width:78vw !important; }
+  .chapter.side-left{ left:22px; } .chapter.side-right{ right:22px; }
+  .work-item{ flex-wrap:wrap; }
+  .roster{ justify-content:flex-start; }
+}
+</style>
+</head>
+<body class="intro-lock">
+
+<div class="cursor-inner"></div>
+<div class="cursor-outer"></div>
+
+<!-- cinematic story backdrops (drop bg1.jpg … bg4.jpg in the project root) -->
+<div id="scenes">
+  <div class="scene" style="background-image:url('bg1.png')"></div>
+  <div class="scene" style="background-image:url('bg2.png')"></div>
+  <div class="scene" style="background-image:url('bg3.png')"></div>
+  <div class="scene" style="background-image:url('bg4.png')"></div>
+</div>
+
+<!-- ===== INTRO ===== -->
+<div class="intro" id="intro">
+  <div class="intro-mark">Youth-led &nbsp;•&nbsp; Nonprofit &nbsp;•&nbsp; India</div>
+  <!-- the persistent logo itself is the #logoRover (outside this overlay); here we only draw the ring/glow around it -->
+  <div class="intro-center" id="logoParallax">
+    <div class="logo-glow"></div>
+    <svg class="intro-ring" viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="ring-bg" cx="100" cy="100" r="94"></circle>
+      <circle class="ring-fg" id="ringFg" cx="100" cy="100" r="94"></circle>
+    </svg>
+    <div class="logo-sweep"></div>
+  </div>
+  <h1 class="intro-title" id="introTitle">Project Vikas</h1>
+  <div class="intro-sub">Access to Justice, Reimagined</div>
+  <div class="intro-status" id="introStatus">Initializing</div>
+  <div class="intro-line"><div class="intro-line-fill" id="introLineFill"></div></div>
+  <div class="intro-fx" aria-hidden="true">
+    <span class="beam b1"></span><span class="beam b2"></span><span class="beam b3"></span>
+    <span class="twinkle"></span>
+  </div>
+</div>
+
+<!-- ===== overlay UI ===== -->
+<div class="cinematic-container">
+
+  <div class="main-header">
+    <div class="brand">
+      <span class="brand-logo-slot"></span>
+      <span class="brand-word">Vikas</span>
+    </div>
+    <nav class="header-nav">
+      <a href="#" class="nav-link" data-hover>Home</a><span class="nav-dot"></span>
+      <a href="#" class="nav-link" data-hover>About</a><span class="nav-dot"></span>
+      <a href="#" class="nav-link" data-hover>Team</a><span class="nav-dot"></span>
+      <a href="#" class="nav-link" data-hover>Get Involved</a><span class="nav-dot"></span>
+      <a href="#" class="nav-link" data-hover>Contact</a>
+    </nav>
+    <div class="header-actions">
+      <a href="https://www.paypal.com/ncp/payment/4ANDNFNGHRGH8" target="_blank" rel="noopener" class="contact-btn" id="navDonate" data-hover>Donate <span class="btn-circle"></span></a>
+    </div>
+  </div>
+
+  <div class="chapter side-left" id="ch-home">
+    <span class="eyebrow">The Movement</span>
+    <h2 class="chapter-title">Justice <br>for All</h2>
+    <div class="home-sub">
+      <p class="chapter-desc">Project Vikas is a youth-led nonprofit expanding access to justice for underserved communities across India.</p>
+      <p class="chapter-desc">“Vikas” means progress. We believe justice should never depend on geography, income, or social status.</p>
+    </div>
+  </div>
+
+  <div class="chapter side-right" id="ch-about">
+    <span class="eyebrow">About</span>
+    <h2 class="chapter-title">Vikas means <br>Progress</h2>
+    <p class="chapter-desc">Millions in rural and underserved communities face barriers to legal assistance, awareness, and representation. We bridge this gap by supporting grassroots legal aid organizations that deliver critical services to those who need them most — creating real social change through legal empowerment.</p>
+  </div>
+
+  <div class="chapter side-left" id="ch-mission">
+    <span class="eyebrow">Purpose</span>
+    <h2 class="chapter-title">Mission <br>&amp; Vision</h2>
+    <div class="mv-row">
+      <div class="mv-block">
+        <div class="mv-label">Mission</div>
+        <p class="chapter-desc">To increase access to justice by funding, supporting, and amplifying legal aid organizations that serve vulnerable populations across India.</p>
+      </div>
+      <div class="mv-block">
+        <div class="mv-label">Vision</div>
+        <p class="chapter-desc">A future where every individual — regardless of background or location — has access to legal resources, representation, and protection under the law.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="chapter side-right" id="ch-work">
+    <span class="eyebrow">What We Do</span>
+    <h2 class="chapter-title">Our Work</h2>
+    <ul class="work-list">
+      <li class="work-item"><span class="idx">01</span><span class="wbody"><span class="wt">Funding Legal Aid</span><span class="wd">Funds distributed to selected legal aid nonprofits delivering direct services, advocacy, and representation.</span></span></li>
+      <li class="work-item"><span class="idx">02</span><span class="wbody"><span class="wt">Youth Engagement &amp; Leadership</span><span class="wd">Empowering students through internships, volunteering, and leadership roles.</span></span></li>
+      <li class="work-item"><span class="idx">03</span><span class="wbody"><span class="wt">Awareness &amp; Education</span><span class="wd">Educating communities on legal rights through events, campaigns, and outreach.</span></span></li>
+      <li class="work-item"><span class="idx">04</span><span class="wbody"><span class="wt">Strategic Partnerships</span><span class="wd">Collaborating with nonprofits, legal professionals, and institutions to widen our impact.</span></span></li>
+    </ul>
+  </div>
+
+  <div class="chapter side-center" id="ch-team">
+    <span class="eyebrow" style="justify-content:center;">The People</span>
+    <h2 class="chapter-title">Our Team</h2>
+    <div class="roster">
+      <div class="roster-member"><div class="m-photo"><img src="CEO.jpg" alt="Siddarth Sikakolli" onerror="this.remove()"><span class="m-mono">V</span></div><div class="m-name">Siddarth Sikakolli</div><div class="m-role">CEO &amp; Founder</div><div class="m-desc">Leading the vision and strategic direction of Project Vikas.</div></div>
+      <div class="roster-member"><div class="m-photo"><img src="AbhiCMO.png" alt="Abhiveer Sarpabhushan" onerror="this.remove()"><span class="m-mono">V</span></div><div class="m-name">Abhiveer Sarpabhushan</div><div class="m-role">Co-CMO</div><div class="m-desc">Driving marketing strategy and community engagement.</div></div>
+      <div class="roster-member"><div class="m-photo"><img src="PranishCMO.jpg" alt="Pranish Mandava" onerror="this.remove()"><span class="m-mono">V</span></div><div class="m-name">Pranish Mandava</div><div class="m-role">Co-CMO</div><div class="m-desc">Leading brand development and outreach initiatives.</div></div>
+      <div class="roster-member"><div class="m-photo"><img src="CRO.jpg" alt="Raima Vadhanam" onerror="this.remove()"><span class="m-mono">V</span></div><div class="m-name">Raima Vadhanam</div><div class="m-role">CRO</div><div class="m-desc">Overseeing revenue operations and strategic partnerships.</div></div>
+      <div class="roster-member"><div class="m-photo"><img src="CTO.jpg" alt="Nevish Uppala" onerror="this.remove()"><span class="m-mono">V</span></div><div class="m-name">Nevish Uppala</div><div class="m-role">CTO</div><div class="m-desc">Managing technology infrastructure and digital platforms.</div></div>
+      <div class="roster-member"><div class="m-photo"><img src="Internship.jpg" alt="Isabella Rappaccioli" onerror="this.remove()"><span class="m-mono">V</span></div><div class="m-name">Isabella Rappaccioli</div><div class="m-role">Internship &amp; Volunteer Program Director</div><div class="m-desc">Leading the internship and volunteer programs.</div></div>
+    </div>
+  </div>
+
+  <div class="chapter side-left" id="ch-involved">
+    <span class="eyebrow">Join Us</span>
+    <h2 class="chapter-title">Get <br>Involved</h2>
+    <p class="chapter-desc">It is more than a nonprofit — it is a movement. Become an advocate for justice through internships, volunteering, leadership, and education. Together we ensure legal support reaches those who need it most.</p>
+    <div class="involved-actions" style="justify-content:flex-start;">
+      <a href="#" class="ghost-btn" data-hover>Volunteer</a>
+      <a href="#" class="ghost-btn" data-hover>Internships</a>
+      <a href="#" class="ghost-btn" data-hover>Partner</a>
+    </div>
+  </div>
+
+  <div class="chapter side-right" id="ch-contact">
+    <span class="eyebrow">Reach Out</span>
+    <h2 class="chapter-title">Contact</h2>
+    <form class="contact-form" id="contactForm" style="margin-left:auto;">
+      <div class="field"><input id="cName" type="text" placeholder="Your name" data-hover /></div>
+      <div class="field"><input id="cEmail" type="email" placeholder="Email address" data-hover /></div>
+      <div class="field"><textarea id="cMsg" placeholder="How would you like to help?" data-hover></textarea></div>
+      <button type="submit" class="send-btn" data-hover>Send Message</button>
+    </form>
+  </div>
+
+  <div class="chapter side-center" id="ch-donate">
+    <span class="eyebrow" style="justify-content:center;">Stand With Us</span>
+    <h2 class="chapter-title">Tip the Scales <br>Toward Justice</h2>
+    <p class="chapter-desc">Every contribution funds legal aid organizations delivering representation to those who would otherwise go unheard. Your support is access to justice — made real.</p>
+    <a href="https://www.paypal.com/ncp/payment/4ANDNFNGHRGH8" target="_blank" rel="noopener" class="donate-btn" data-hover>Donate Now <span class="btn-circle" style="border:1px solid #1a1407;display:inline-block;width:7px;height:7px;border-radius:50%;"></span></a>
+    <div class="donate-foot">Project Vikas — Justice should not depend on geography, income, or status.</div>
+  </div>
+
+</div>
+
+<div class="grid-horizontal-line"></div>
+<div class="grid-lines">
+  <div class="grid-line"><div class="grid-dot"></div></div>
+  <div class="grid-line"><div class="grid-dot"></div></div>
+  <div class="grid-line"><div class="grid-dot"></div></div>
+  <div class="grid-line"><div class="grid-dot"></div></div>
+  <div class="grid-line"><div class="grid-dot"></div></div>
+</div>
+
+<div class="story-progress" id="storyProgress"></div>
+<div class="scroll-hint" id="scrollHint"><span>Scroll</span><div class="bar"></div></div>
+
+<img class="logo-rover" id="logoRover" src="logo.png" alt="Project Vikas" />
+<div class="stage-fx"></div>
+<div class="grain"></div>
+<canvas id="webgl"></canvas>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* =========================================================
+   PROJECT VIKAS — WebGL stage
+   A central golden symbol that MORPHS between five analogies
+   as you scroll, orbited by a scroll-driven camera, wrapped
+   in a molten-gold wave shader and rising gold-dust.
+   Symbols: scales · chakra · book · key · gavel
+   ========================================================= */
+
+const canvas = document.querySelector('#webgl');
+let scene, camera, renderer;
+let modelPivot;
+let bgMaterial;
+const clock = new THREE.Clock();
+
+let currentScroll = 0;
+let mouseX=0, mouseY=0, targetMouseX=0, targetMouseY=0;
+let cursorX=innerWidth/2, cursorY=innerHeight/2, outerCursorX=innerWidth/2, outerCursorY=innerHeight/2;
+let autoRot=0, introDone=false, modelOffsetX=0;
+let rotPos=0, rotVel=0, dragging=false, lastDragX=0, bobPhase=Math.random()*9;
+let keyLight, glowLight;
+let logoEmblem=null;
+
+const shaderUniforms = {
+  uTime:{value:0}, uResolution:{value:new THREE.Vector2(innerWidth,innerHeight)},
+  uMouse:{value:new THREE.Vector2(0,0)}, uScroll:{value:0}
+};
+
+let sparkParticles; const sparkCount=420; const sparkData=[];
+const sizes={ width:innerWidth, height:innerHeight };
+
+/* symbols */
+const symbols = {};         // name -> { group, baseScale, s(current), spin, refs }
+let scalesRefs = null;
+
+/* chapter map: id, scroll center(nav), active range, layout side, symbol */
+const CHAPTERS = [
+  { id:'ch-home',     nav:0.00, start:-0.10, end:0.085, side:'left',   sym:'scales' },
+  { id:'ch-about',    nav:0.155,start:0.115, end:0.215, side:'right',  sym:'lotus' },
+  { id:'ch-mission',  nav:0.30, start:0.255, end:0.355, side:'left',   sym:'scales' },
+  { id:'ch-work',     nav:0.45, start:0.395, end:0.505, side:'right',  sym:'book'   },
+  { id:'ch-team',     nav:0.60, start:0.555, end:0.655, side:'center', sym:'lotus' },
+  { id:'ch-involved', nav:0.745,start:0.695, end:0.795, side:'left',   sym:'key'    },
+  { id:'ch-contact',  nav:0.875,start:0.835, end:0.915, side:'right',  sym:'gavel'  },
+  { id:'ch-donate',   nav:0.99, start:0.945, end:1.06,  side:'center', sym:'scales' }
+];
+
+/* ---------- background wave shader ---------- */
+function createBackgroundShader(){
+  const vertexShader = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
+  const fragmentShader = `
+    varying vec2 vUv; uniform float uTime; uniform vec2 uResolution; uniform vec2 uMouse; uniform float uScroll;
+    void main(){
+      vec2 uv=(gl_FragCoord.xy-0.5*uResolution.xy)/uResolution.y; float aspect=uResolution.x/uResolution.y;
+      float time=uTime*0.08; float scroll=uScroll;
+      float a1=0.6,a2=-0.7,a3=1.2, f1=2.4,f2=3.2,f3=4.0;
+      vec2 w=uv; float sd=scroll*5.0;
+      w.x+=sin(uv.y*2.5+time*0.2+sd)*0.35; w.y+=cos(uv.x*2.5-time*0.15-sd*0.8)*0.35;
+      w.x+=sin(uv.y*1.2-time*0.1-sd*1.5)*0.25; w.y+=cos(uv.x*1.2+time*0.18+sd*1.2)*0.25;
+      w+=vec2(scroll*0.04,-scroll*0.02)+vec2(uMouse.x*aspect*0.05,uMouse.y*0.05);
+      vec2 d1=vec2(cos(a1),sin(a1)),d2=vec2(cos(a2),sin(a2)),d3=vec2(cos(a3),sin(a3));
+      float p=sin(dot(w,d1)*f1+time*1.0);
+      float q=cos(dot(w,d2)*f2-time*1.4+p*0.4);
+      float r=sin(dot(w,d3)*f3+time*1.8+q*0.5);
+      float field=p*0.5+q*0.35+r*0.15;
+      float wideSheen=pow(max(0.0,1.0-abs(field-0.1)),2.5);
+      float crisp=pow(max(0.0,1.0-abs(field-0.15)),8.0);
+      float crest=wideSheen*0.5+crisp*0.9;
+      vec3 c0s=vec3(0.0024,0.0017,0.0010), c0w1=vec3(0.050,0.032,0.012), c0w2=vec3(0.028,0.017,0.007), c0c=vec3(0.42,0.30,0.13);
+      vec3 c1s=vec3(0.0040,0.0028,0.0010), c1w1=vec3(0.082,0.055,0.017), c1w2=vec3(0.048,0.029,0.010), c1c=vec3(0.66,0.48,0.18);
+      float t=smoothstep(0.0,1.0,scroll);
+      vec3 cs=mix(c0s,c1s,t), cw1=mix(c0w1,c1w1,t), cw2=mix(c0w2,c1w2,t), cc=mix(c0c,c1c,t);
+      vec3 color=cs;
+      color=mix(color,cw2,smoothstep(-0.6,0.2,field));
+      color=mix(color,cw1,smoothstep(0.0,0.8,field));
+      color+=cc*crest*1.15;
+      float vignette=1.0-dot(uv,uv)*0.18; color*=vignette;
+      gl_FragColor=vec4(color,0.46);
+    }`;
+  bgMaterial=new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms:shaderUniforms, transparent:true, depthWrite:false, depthTest:false });
+  const bgMesh=new THREE.Mesh(new THREE.PlaneGeometry(30,30), bgMaterial);
+  bgMesh.position.set(0,0,-8); bgMesh.renderOrder=-10; camera.add(bgMesh);
+}
+
+/* ---------- gold dust ---------- */
+function createSparkTexture(){
+  const c=document.createElement('canvas'); c.width=16; c.height=16; const ctx=c.getContext('2d');
+  const g=ctx.createRadialGradient(8,8,0,8,8,8);
+  g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.25,'rgba(255,240,210,0.85)');
+  g.addColorStop(0.6,'rgba(232,181,63,0.3)'); g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,16,16); return new THREE.CanvasTexture(c);
+}
+function createSparks(){
+  const geo=new THREE.BufferGeometry(); const pos=new Float32Array(sparkCount*3); const col=new Float32Array(sparkCount*3);
+  for(let i=0;i<sparkCount;i++){
+    pos[i*3]=(Math.random()-0.5)*6.5; pos[i*3+1]=(Math.random()-0.5)*5.0-0.5; pos[i*3+2]=(Math.random()-0.5)*6.5;
+    if(Math.random()<0.72){ col[i*3]=1.0; col[i*3+1]=0.66+Math.random()*0.18; col[i*3+2]=0.18+Math.random()*0.12; }
+    else { col[i*3]=1.0; col[i*3+1]=0.95+Math.random()*0.05; col[i*3+2]=0.82+Math.random()*0.1; }
+    sparkData.push({ speedX:(Math.random()-0.5)*0.35, speedY:0.12+Math.random()*0.26, speedZ:(Math.random()-0.5)*0.35,
+      swaySpeed:0.5+Math.random()*1.5, swayRadius:0.05+Math.random()*0.14, phase:Math.random()*Math.PI*2 });
+  }
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const mat=new THREE.PointsMaterial({ size:0.028, vertexColors:true, transparent:true, opacity:0.8, blending:THREE.AdditiveBlending, depthWrite:false, map:createSparkTexture() });
+  sparkParticles=new THREE.Points(geo,mat); scene.add(sparkParticles);
+}
+
+/* ---------- materials ---------- */
+function goldMat(extra={}){
+  return new THREE.MeshStandardMaterial(Object.assign({
+    color:new THREE.Color('#dca743'), roughness:0.25, metalness:1.0,
+    emissive:new THREE.Color('#321d05'), emissiveIntensity:0.3, envMapIntensity:1.35
+  }, extra));
+}
+const MAT = ()=>goldMat();
+const MAT_DARK = ()=>goldMat({ color:new THREE.Color('#a9781f'), roughness:0.42, envMapIntensity:1.1 });
+const MAT_POLISHED = ()=>goldMat({ color:new THREE.Color('#f4d27a'), roughness:0.12, envMapIntensity:1.7 }); // bright polished accents
+
+function makeChain(from,to,mat){
+  const dir=new THREE.Vector3().subVectors(to,from); const len=dir.length();
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.008,len,8), mat);
+  m.position.copy(from).add(to).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+  m.castShadow=true; return m;
+}
+// a real chain of interlocking torus links between two points
+function makeLinkChain(from,to,mat,links=7){
+  const grp=new THREE.Group();
+  const dir=new THREE.Vector3().subVectors(to,from); const len=dir.length(); const n=dir.clone().normalize();
+  const step=len/links, R=step*0.6, tube=step*0.17;
+  const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), n);
+  for(let i=0;i<links;i++){
+    const lk=new THREE.Mesh(new THREE.TorusGeometry(R,tube,10,20),mat);
+    lk.position.copy(from).addScaledVector(n, step*(i+0.5));
+    lk.quaternion.copy(q); if(i%2) lk.rotateY(Math.PI/2);
+    lk.castShadow=true; grp.add(lk);
+  }
+  return grp;
+}
+// revolve an ornate turned profile (array of [radius,y]) around Y
+function lathePart(points, mat, seg=72){
+  const v=points.map(p=>new THREE.Vector2(p[0],p[1]));
+  const m=new THREE.Mesh(new THREE.LatheGeometry(v,seg), mat); m.castShadow=true; m.receiveShadow=true; return m;
+}
+
+/* ===== SYMBOL: Scales of Justice (ornate, turned, with link chains) ===== */
+function buildScales(){
+  const g=new THREE.Group(); const mat=MAT(), matD=MAT_DARK(), pol=MAT_POLISHED();
+  // ornate tiered plinth (lathe)
+  g.add(lathePart([[0,-1.66],[0.66,-1.66],[0.66,-1.57],[0.54,-1.5],[0.54,-1.44],[0.43,-1.4],[0.43,-1.35],[0.22,-1.3],[0.15,-1.27],[0,-1.27]], matD));
+  const baseTrim=new THREE.Mesh(new THREE.TorusGeometry(0.55,0.03,16,72),pol); baseTrim.rotation.x=Math.PI/2; baseTrim.position.y=-1.5; g.add(baseTrim);
+  // fluted column (lathe) with subtle entasis + decorative collars
+  g.add(lathePart([[0.14,-1.28],[0.1,-1.18],[0.092,-0.6],[0.088,0.2],[0.092,0.9],[0.1,1.18],[0.13,1.27],[0.09,1.33]], mat));
+  [-0.95,-0.2,0.55,1.05].forEach((y,i)=>{ const c=new THREE.Mesh(new THREE.TorusGeometry(0.12,0.02,16,48), i%2?pol:mat); c.rotation.x=Math.PI/2; c.position.y=y; c.castShadow=true; g.add(c); });
+  // ornate finial: sphere + ring + spike
+  const fin=new THREE.Mesh(new THREE.SphereGeometry(0.12,40,32),pol); fin.position.y=1.42; fin.castShadow=true;
+  const finRing=new THREE.Mesh(new THREE.TorusGeometry(0.13,0.025,14,40),mat); finRing.rotation.x=Math.PI/2; finRing.position.y=1.36;
+  const spike=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.18,20),pol); spike.position.y=1.6;
+  g.add(fin,finRing,spike);
+  // balance beam: tapered bar + central boss + ornate end finials
+  const beam=new THREE.Group(); beam.position.y=1.28;
+  const bar=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,3.0,32),mat); bar.rotation.z=Math.PI/2; bar.castShadow=true;
+  const boss=new THREE.Mesh(new THREE.SphereGeometry(0.1,28,24),pol);
+  const bossRing=new THREE.Mesh(new THREE.TorusGeometry(0.12,0.022,14,40),mat); bossRing.rotation.y=Math.PI/2;
+  beam.add(bar,boss,bossRing);
+  [-1.5,1.5].forEach(x=>{
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(0.06,20,16),pol); cap.position.x=x; beam.add(cap);
+    const hook=new THREE.Mesh(new THREE.TorusGeometry(0.05,0.014,10,24),mat); hook.position.set(x,-0.05,0); beam.add(hook);
+  });
+  g.add(beam);
+  function makePan(){ const pg=new THREE.Group();
+    // shallow turned dish + rim + foot
+    const dish=lathePart([[0,-0.98],[0.12,-0.965],[0.26,-0.94],[0.38,-0.9],[0.43,-0.86],[0.44,-0.835]], mat, 60); pg.add(dish);
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(0.44,0.016,14,64),pol); rim.rotation.x=Math.PI/2; rim.position.y=-0.835; pg.add(rim);
+    const foot=new THREE.Mesh(new THREE.TorusGeometry(0.12,0.02,12,32),matD); foot.rotation.x=Math.PI/2; foot.position.y=-0.985; pg.add(foot);
+    const topRing=new THREE.Mesh(new THREE.TorusGeometry(0.05,0.014,10,24),mat); topRing.position.y=0.02; pg.add(topRing);
+    for(let k=0;k<3;k++){ const ang=k*(Math.PI*2/3);
+      pg.add(makeLinkChain(new THREE.Vector3(0,0,0), new THREE.Vector3(Math.cos(ang)*0.4,-0.86,Math.sin(ang)*0.4), mat, 6)); }
+    return pg;
+  }
+  const pL=makePan(); pL.position.set(-1.5,0,0); beam.add(pL);
+  const pR=makePan(); pR.position.set(1.5,0,0); beam.add(pR);
+  // interactive: the scales tip toward the cursor, then settle with a spring
+  const idle=({t,mx})=>{
+    const target = -mx*0.30 + Math.sin(t*0.7)*0.02;
+    beam.rotation.z += (target - beam.rotation.z)*0.07;
+    pL.rotation.z = -beam.rotation.z; pR.rotation.z = -beam.rotation.z;
+  };
+  return { group:g, baseScale:1.0, idle };
+}
+
+/* ===== SYMBOL: Lotus (growth / progress) — layered petals bloom open as you scroll ===== */
+function buildLotus(){
+  const g=new THREE.Group(); const mat=MAT(), matD=MAT_DARK(), pol=MAT_POLISHED();
+  const hinges=[];
+  // a curved, ridged petal built from a cone body + a raised spine + a polished tip
+  function petalMesh(len, m){
+    const pg=new THREE.Group();
+    const body=new THREE.Mesh(new THREE.ConeGeometry(0.2,len,18),m); body.scale.z=0.4; body.position.y=len/2; body.castShadow=true; pg.add(body);
+    const spine=new THREE.Mesh(new THREE.BoxGeometry(0.02,len*0.92,0.02),pol); spine.position.set(0,len/2,0.07*0.4); pg.add(spine);
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(0.035,12,12),pol); tip.position.y=len; pg.add(tip);
+    return pg;
+  }
+  function ring(count, radius, len, baseTilt, openTilt, yoff, m, offset){
+    for(let i=0;i<count;i++){
+      const a=(i/count)*Math.PI*2 + (offset||0);
+      const piv=new THREE.Group(); piv.rotation.y=a;
+      const hinge=new THREE.Group(); hinge.position.set(0,yoff,radius); hinge.rotation.x=baseTilt;
+      hinge.add(petalMesh(len,m)); piv.add(hinge); g.add(piv);
+      hinges.push({hinge, baseTilt, openTilt});
+    }
+  }
+  ring(11, 0.18, 1.15, 0.16, 1.30, 0.00, mat, 0);             // outer petals
+  ring(9,  0.13, 0.95, 0.10, 1.00, 0.08, pol, Math.PI/9);     // mid petals (polished)
+  ring(7,  0.09, 0.72, 0.04, 0.72, 0.16, matD, 0);            // inner petals
+  // detailed seed-head: polished dome + ring of stamens
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(0.16,28,24,0,Math.PI*2,0,Math.PI*0.5),pol); dome.position.y=0.18; dome.castShadow=true; g.add(dome);
+  for(let i=0;i<14;i++){ const a=(i/14)*Math.PI*2; const s=new THREE.Mesh(new THREE.SphereGeometry(0.022,10,10),mat); s.position.set(Math.cos(a)*0.1,0.26,Math.sin(a)*0.1); g.add(s); }
+  // tiered lily pad (lathe) with a rim
+  g.add(lathePart([[0,-0.1],[0.6,-0.1],[1.0,-0.07],[1.24,-0.02],[1.26,0.02],[1.2,0.05],[0.5,0.04],[0,0.03]], matD, 64));
+  const padRim=new THREE.Mesh(new THREE.TorusGeometry(1.24,0.03,14,72),mat); padRim.rotation.x=Math.PI/2; padRim.position.y=0.0; g.add(padRim);
+  g.position.y=-0.15;
+  let open=0;
+  const idle=({mx,my,ch,scroll})=>{
+    let p=0.5; if(ch){ p=(scroll-ch.start)/((ch.end-ch.start)||1); p=Math.max(0,Math.min(1,p)); }
+    open += (p - open)*0.07;                                 // bloom tied to scroll through the section
+    for(const it of hinges){ const ang=it.baseTilt+(it.openTilt-it.baseTilt)*open; it.hinge.rotation.x += (ang-it.hinge.rotation.x)*0.2; }
+    g.rotation.y += 0.004;                                   // slow, calm turn
+    g.rotation.x += (my*0.12 - g.rotation.x)*0.05;
+    g.rotation.z += (mx*0.10 - g.rotation.z)*0.05;
+  };
+  return { group:g, baseScale:1.05, idle };
+}
+
+/* ===== SYMBOL: Open Book (education) — pages flip through as you scroll ===== */
+function buildBook(){
+  const g=new THREE.Group(); const mat=MAT(), matD=MAT_DARK(), pol=MAT_POLISHED();
+  const box=(w,d,h,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); // w=x, d=z, h=y(thickness)
+  // tooled covers with an inset border panel + a polished emblem
+  function cover(sign){
+    const c=new THREE.Group();
+    const base=box(1.5,2.0,0.08,matD); base.position.y=-0.04; base.castShadow=true; base.receiveShadow=true; c.add(base);
+    const border=box(1.34,1.84,0.02,pol); border.position.y=0.01; c.add(border);
+    const panel=box(1.2,1.7,0.03,matD); panel.position.y=0.02; c.add(panel);
+    const emblem=new THREE.Mesh(new THREE.TorusGeometry(0.22,0.03,14,40),pol); emblem.rotation.x=Math.PI/2; emblem.position.y=0.04; c.add(emblem);
+    const emblemDot=new THREE.Mesh(new THREE.SphereGeometry(0.07,18,18),pol); emblemDot.position.y=0.05; c.add(emblemDot);
+    c.position.set(sign*0.78,0,0); return c;
+  }
+  g.add(cover(1),cover(-1));
+  // gilded page stacks with visible ruled edges
+  [1,-1].forEach(s=>{
+    const stack=box(1.4,1.9,0.14,mat); stack.position.set(s*0.76,0.05,0); g.add(stack);
+    const edge=box(1.4,1.9,0.02,pol); edge.position.set(s*0.76,0.12,0); g.add(edge);            // gilded top edge
+    const fore=box(0.03,1.9,0.14,pol); fore.position.set(s*1.45,0.05,0); g.add(fore);            // gilded fore-edge
+  });
+  const spine=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,2.05,28),mat); spine.rotation.x=Math.PI/2; spine.position.y=0.02; spine.castShadow=true; g.add(spine);
+  // a ribbon bookmark trailing from the spine
+  const ribbon=box(0.08,0.9,0.01,pol); ribbon.position.set(0.1,0.06,-1.2); ribbon.rotation.x=0.2; g.add(ribbon);
+  // flipping pages, each hinged at the spine (x=0), turning around Z, with ruled lines
+  const M=7, pages=[];
+  for(let i=0;i<M;i++){
+    const piv=new THREE.Group();
+    const pg=box(1.36,1.84,0.012,i%2?mat:pol); pg.position.set(0.7,0,0);
+    for(let k=0;k<5;k++){ const ln=box(0.95,0.03,0.004,matD); ln.position.set(0.7,0.012,-0.6+k*0.3); piv.add(ln); }
+    piv.add(pg); piv.position.set(0,0.13+i*0.012,0); g.add(piv); pages.push(piv);
+  }
+  g.rotation.x=-1.0; g.position.y=0.15;  // tilt the open book toward the camera
+  const idle=({t,scroll,mx})=>{
+    let p=(scroll-0.40)/0.10; p=Math.max(0,Math.min(1,p));   // local progress through Our Work
+    for(let i=0;i<M;i++){
+      const a=Math.max(0,Math.min(1, p*M - i))*Math.PI;       // pages turn one-by-one, right → left
+      pages[i].rotation.z += (a - pages[i].rotation.z)*0.16;
+    }
+    g.rotation.z = Math.sin(t*0.6)*0.04;
+    g.rotation.y += (mx*0.25 - g.rotation.y)*0.05;
+  };
+  return { group:g, baseScale:1.0, idle };
+}
+
+/* ===== SYMBOL: Padlock + Key (access) — the key turns and unlocks as you scroll ===== */
+function buildKey(){
+  const g=new THREE.Group(); const mat=MAT(), matD=MAT_DARK(), pol=MAT_POLISHED();
+  // padlock body — bevelled with an inset face plate + corner rivets
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.0,0.5),matD); body.position.set(0,0.1,0); body.castShadow=true; body.receiveShadow=true; g.add(body);
+  const plate=new THREE.Mesh(new THREE.BoxGeometry(0.86,0.78,0.04),mat); plate.position.set(0,0.12,0.26); g.add(plate);
+  [[-0.42,0.42],[0.42,0.42],[-0.42,-0.22],[0.42,-0.22]].forEach(([x,y])=>{ const rv=new THREE.Mesh(new THREE.SphereGeometry(0.04,12,12),pol); rv.position.set(x,y+0.1,0.27); g.add(rv); });
+  // keyhole escutcheon (polished ring + dark hole + slot)
+  const esc=new THREE.Mesh(new THREE.TorusGeometry(0.13,0.03,14,32),pol); esc.position.set(0,0.16,0.28); g.add(esc);
+  const hole=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.14,20),matD); hole.rotation.x=Math.PI/2; hole.position.set(0,0.16,0.26); g.add(hole);
+  const slot=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.24,0.14),matD); slot.position.set(0,0.02,0.26); g.add(slot);
+  // shackle (∩) on a pivot at its right leg, with collars
+  const shacklePivot=new THREE.Group(); shacklePivot.position.set(0.3,0.6,0);
+  const shackle=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.085,18,48,Math.PI),pol); shackle.position.set(-0.3,0,0);
+  const legL=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.085,0.32,18),pol); legL.position.set(-0.6,-0.16,0);
+  const legR=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.085,0.32,18),pol); legR.position.set(0,-0.16,0);
+  [-0.6,0].forEach(x=>{ const col=new THREE.Mesh(new THREE.TorusGeometry(0.1,0.022,12,24),mat); col.rotation.x=Math.PI/2; col.position.set(x,-0.02,0); shacklePivot.add(col); });
+  shacklePivot.add(shackle,legL,legR); shacklePivot.traverse(c=>{ if(c.isMesh)c.castShadow=true; });
+  g.add(shacklePivot);
+  // ornate key inserting from below — bow with cut-out, collar, bit with teeth
+  const key=new THREE.Group();
+  const bow=new THREE.Mesh(new THREE.TorusGeometry(0.27,0.07,16,44),pol);
+  const bowInner=new THREE.Mesh(new THREE.TorusGeometry(0.14,0.03,12,32),mat);
+  [[-0.27],[0.27]].forEach(([x])=>{ const knob=new THREE.Mesh(new THREE.SphereGeometry(0.05,14,14),mat); knob.position.set(x,0,0); key.add(knob); });
+  const collar=new THREE.Mesh(new THREE.TorusGeometry(0.1,0.03,12,28),mat); collar.rotation.x=Math.PI/2; collar.position.y=0.26;
+  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.95,24),mat); shaft.position.y=0.62;
+  const bit=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.4,0.16),mat); bit.position.set(0.1,1.0,0);
+  [[0.9,0.2],[1.02,0.26],[1.14,0.16]].forEach(([y,w])=>{ const tt=new THREE.Mesh(new THREE.BoxGeometry(w,0.08,0.14),mat); tt.position.set(0.1+w/2,y,0); key.add(tt); });
+  key.add(bow,bowInner,collar,shaft,bit); key.traverse(c=>{ if(c.isMesh)c.castShadow=true; });
+  key.position.set(0,-1.7,0); g.add(key);
+  g.position.y=0.0;
+  const idle=({t,scroll,mx})=>{
+    let p=(scroll-0.70)/0.09; p=Math.max(0,Math.min(1,p));     // local progress through Get Involved
+    const ins=Math.min(1,p/0.45);                               // 1) key rises & inserts
+    key.position.y += ((-1.7 + ins*0.74) - key.position.y)*0.15;
+    const turn=Math.max(0,Math.min(1,(p-0.45)/0.3));            // 2) key turns
+    key.rotation.y += (turn*Math.PI*0.55 - key.rotation.y)*0.15;
+    const op=Math.max(0,Math.min(1,(p-0.7)/0.3));               // 3) shackle pops & swings open
+    shacklePivot.rotation.y += (-op*1.3 - shacklePivot.rotation.y)*0.12;
+    shacklePivot.position.y += ((0.6 + op*0.3) - shacklePivot.position.y)*0.12;
+    g.rotation.y += (mx*0.25 - g.rotation.y)*0.05;
+    g.position.x += (mx*0.1 - g.position.x)*0.05;
+  };
+  return { group:g, baseScale:1.0, idle };
+}
+
+/* ===== SYMBOL: Gavel (law / voice) ===== */
+function buildGavel(){
+  const g=new THREE.Group(); const mat=MAT(), matD=MAT_DARK(), pol=MAT_POLISHED();
+  // EVERYTHING that moves goes inside `swing` so nothing detaches during the strike
+  const swing=new THREE.Group();
+  const head=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,1.1,48),mat); head.rotation.z=Math.PI/2; head.position.y=0.7; head.castShadow=true;
+  swing.add(head);
+  // striking-face caps (bevelled) + polished bands + a centre ring
+  [-0.55,0.55].forEach(x=>{
+    const face=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.34,0.06,48),pol); face.rotation.z=Math.PI/2; face.position.set(x*1.02,0.7,0); swing.add(face);
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.37,0.37,0.07,48),pol); band.rotation.z=Math.PI/2; band.position.set(x,0.7,0); band.castShadow=true; swing.add(band);
+    const band2=new THREE.Mesh(new THREE.CylinderGeometry(0.355,0.355,0.03,48),matD); band2.rotation.z=Math.PI/2; band2.position.set(x*0.86,0.7,0); swing.add(band2);
+  });
+  const collar=new THREE.Mesh(new THREE.TorusGeometry(0.12,0.04,14,32),pol); collar.position.set(0,0.5,0); swing.add(collar);
+  // turned handle (lathe) with grip rings + finial
+  const handle=lathePart([[0.06,-1.05],[0.08,-0.95],[0.075,-0.6],[0.085,-0.2],[0.075,0.1],[0.09,0.35],[0.07,0.5]], mat, 28);
+  handle.position.y=0; swing.add(handle);
+  [-0.7,-0.45].forEach(y=>{ const r=new THREE.Mesh(new THREE.TorusGeometry(0.085,0.018,12,28),pol); r.rotation.x=Math.PI/2; r.position.y=y; swing.add(r); });
+  const grip=new THREE.Mesh(new THREE.SphereGeometry(0.14,24,20),pol); grip.position.y=-1.12; swing.add(grip);
+  g.add(swing);
+  // ornate tiered sound block (lathe) with a polished rim, clear of the strike
+  g.add(lathePart([[0,-1.74],[0.95,-1.74],[1.0,-1.68],[0.86,-1.62],[0.86,-1.56],[0.6,-1.52],[0.55,-1.48],[0,-1.48]], matD, 64));
+  const blockRim=new THREE.Mesh(new THREE.TorusGeometry(0.9,0.04,16,72),pol); blockRim.rotation.x=Math.PI/2; blockRim.position.y=-1.64; g.add(blockRim);
+  g.position.y=0.2;
+  // interactive: the gavel rears back and taps — stops short of the block, nothing passes through
+  let st=0;
+  const idle=({t,dt})=>{
+    st+=dt; const cycle=3.2; const p=(st%cycle)/cycle;
+    let z=0.20;
+    if(p<0.30){ z = 0.20 + Math.sin(p/0.30*Math.PI)*0.62; }   // rear up
+    else if(p<0.42){ z = 0.20 - (1-(p-0.30)/0.12)*0.42; }     // tap down (stops above the block)
+    swing.rotation.z += (z - swing.rotation.z)*0.5;
+    g.rotation.y = Math.sin(t*0.4)*0.25;
+  };
+  return { group:g, baseScale:1.0, idle };
+}
+
+/* ---------- build all symbols ---------- */
+function createSymbols(){
+  modelPivot=new THREE.Group(); modelPivot.position.y=-0.3; scene.add(modelPivot);
+  const builders={ scales:buildScales, lotus:buildLotus, book:buildBook, key:buildKey, gavel:buildGavel };
+  Object.entries(builders).forEach(([name,fn])=>{
+    const def=fn();
+    def.group.scale.setScalar(0.0001);
+    def.s=0; def.cur=name==='scales'?0:0;
+    modelPivot.add(def.group);
+    symbols[name]=def;
+  });
+  // ground shadow catcher
+  const ground=new THREE.Mesh(new THREE.CircleGeometry(4.5,64), new THREE.ShadowMaterial({ opacity:0.5 }));
+  ground.rotation.x=-Math.PI/2; ground.position.y=-1.7; ground.receiveShadow=true; modelPivot.add(ground);
+}
+
+/* ---------- the logo as a luminous 3D emblem in the world ---------- */
+function createLogoEmblem(){
+  const tex=new THREE.TextureLoader().load('logo.png');
+  tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
+  const aspect=132/108;
+  const g=new THREE.Group();
+  // soft additive halo behind
+  const glowMat=new THREE.MeshBasicMaterial({ map:tex, transparent:true, opacity:0.0, blending:THREE.AdditiveBlending, depthWrite:false, depthTest:false });
+  const glow=new THREE.Mesh(new THREE.PlaneGeometry(2.3*aspect,2.3), glowMat); glow.position.z=-0.05; glow.renderOrder=20;
+  // crisp emblem
+  const mat=new THREE.MeshBasicMaterial({ map:tex, transparent:true, opacity:0.0, depthWrite:false, depthTest:false });
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(2.0*aspect,2.0), mat); plane.renderOrder=21;
+  g.add(glow, plane);
+  camera.add(g); // ride with the camera so the brand is always cinematically framed
+  logoEmblem={ group:g, mat, glowMat, base:2.0 };
+}
+
+/* ---------- scene ---------- */
+function init(){
+  scene=new THREE.Scene(); scene.background=null; // transparent: cinematic image backdrops show through behind the gold atmosphere
+  camera=new THREE.PerspectiveCamera(50, sizes.width/sizes.height, 0.1, 100); camera.position.set(0,0.2,3.0); scene.add(camera);
+  createBackgroundShader();
+  renderer=new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true, powerPreference:'high-performance' });
+  renderer.setClearColor(0x000000, 0);
+  renderer.setSize(sizes.width,sizes.height); renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.7;
+  // reflective studio environment → real reflections give the gold genuine depth
+  const pmrem=new THREE.PMREMGenerator(renderer);
+  scene.environment=pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.AmbientLight('#ffffff',0.10));
+  keyLight=new THREE.SpotLight('#fff4dd',24.0); keyLight.position.set(4,6,3); keyLight.angle=Math.PI/4; keyLight.penumbra=0.9;
+  keyLight.castShadow=true; keyLight.shadow.mapSize.set(2048,2048); keyLight.shadow.camera.near=1.0; keyLight.shadow.camera.far=18; keyLight.shadow.bias=-0.0012; scene.add(keyLight);
+  const rim=new THREE.DirectionalLight('#ffd98a',8.5); rim.position.set(-5,3,-4); scene.add(rim);
+  const fill=new THREE.DirectionalLight('#d8c2a0',1.1); fill.position.set(-2,-3,3); scene.add(fill); // warm fill (no cool/green cast)
+  glowLight=new THREE.PointLight('#ffce6a',7.0,14,2); glowLight.position.set(0,0.4,2.2); scene.add(glowLight);
+  createSparks(); createSymbols();
+}
+
+function onWindowResize(){
+  sizes.width=innerWidth; sizes.height=innerHeight; camera.aspect=sizes.width/sizes.height; camera.updateProjectionMatrix();
+  renderer.setSize(sizes.width,sizes.height); renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  shaderUniforms.uResolution.value.set(sizes.width,sizes.height);
+}
+
+/* ---------- titles ---------- */
+function decodeEntities(s){ const t=document.createElement('textarea'); t.innerHTML=s; return t.value; }
+function splitTitlesIntoChars(){
+  document.querySelectorAll('.chapter-title').forEach(title=>{
+    const parts=title.innerHTML.split(/(<br\s*\/?>)/i); let html=''; let n=0;
+    parts.forEach(part=>{
+      if(part.toLowerCase().startsWith('<br')){ html+=part; }
+      else{ const words=decodeEntities(part).split(' ');
+        words.forEach((word,wi)=>{ if(word.length){ html+='<span class="word">';
+          for(const ch of word){ html+=`<span class="char" style="transition-delay:${n*0.03}s">${ch}</span>`; n++; } html+='</span>'; }
+          if(wi<words.length-1) html+=' '; });
+      }
+    });
+    title.innerHTML=html;
+  });
+}
+
+/* ---------- nearest chapter ---------- */
+function nearestChapter(scroll){
+  let best=0, bd=Infinity;
+  CHAPTERS.forEach((c,i)=>{ const d=Math.abs(scroll-c.nav); if(d<bd){ bd=d; best=i; } });
+  return best;
+}
+
+function updateChapters(scroll){
+  CHAPTERS.forEach((c,i)=>{
+    const el=document.getElementById(c.id);
+    if(el) el.classList.toggle('active', scroll>=c.start && scroll<=c.end);
+    const fill=document.getElementById('dash-fill-'+i);
+    if(fill){ const span=c.nav, next=i<CHAPTERS.length-1?CHAPTERS[i+1].nav:1.0;
+      let p=(scroll-span)/(next-span); p=Math.max(0,Math.min(1,p)); fill.style.height=(p*100)+'%'; }
+  });
+}
+function updateGridDots(scroll){
+  document.querySelectorAll('.grid-dot').forEach((dot,i)=>{
+    const startY=(i*17)%80+10; let speed=90+(i*55)%180; if(i%2===0) speed=-speed;
+    let y=startY+scroll*speed; y=((y%100)+100)%100; dot.style.top=y+'%';
+  });
+}
+// cinematic backdrops cross-fade across the scroll like a film moving through acts
+let sceneEls=null;
+const SCENE_CENTERS=[0.08,0.37,0.63,0.92]; // bg1→bg4 spread across the whole journey
+function updateScenes(scroll){
+  if(!sceneEls) sceneEls=[...document.querySelectorAll('#scenes .scene')];
+  sceneEls.forEach((el,i)=>{
+    const d=Math.abs(scroll-SCENE_CENTERS[i]);
+    const o=Math.max(0, 1 - d/0.26);
+    el.style.opacity = (o*o).toFixed(3); // ease the falloff for smoother cross-fades
+  });
+}
+
+/* the brand logo: centred during the intro, then glides ONCE to the header top-left and stays.
+   Pixel-based + reads the header slot's live rect, so it's correct at ANY aspect ratio / on resize. */
+let roverEl=null, roverState='center', roverPxX=0, roverPxY=0, roverPxW=160, roverInit=false;
+function roverTarget(){
+  if(roverState==='dock'){
+    let tx=innerWidth*0.06, ty=64;
+    const slot=document.querySelector('.brand-logo-slot');
+    if(slot){ const r=slot.getBoundingClientRect(); if(r.width){ tx=r.left+r.width/2; ty=r.top+r.height/2; } }
+    return { x:tx, y:ty, w:Math.max(40, Math.min(58, innerWidth*0.042)) };
+  }
+  return { x:innerWidth*0.5, y:innerHeight*0.46, w:Math.max(130, Math.min(240, innerWidth*0.16)) };
+}
+function updateLogoRover(){
+  if(!roverEl) roverEl=document.getElementById('logoRover');
+  if(!roverEl) return;
+  if(!roverEl.classList.contains('show')) roverEl.classList.add('show'); // present from the very start
+  const t=roverTarget();
+  if(!roverInit){ roverPxX=t.x; roverPxY=t.y; roverPxW=t.w; roverInit=true; }
+  else { roverPxX+=(t.x-roverPxX)*0.06; roverPxY+=(t.y-roverPxY)*0.06; roverPxW+=(t.w-roverPxW)*0.06; }
+  roverEl.style.left=roverPxX+'px'; roverEl.style.top=roverPxY+'px'; roverEl.style.width=roverPxW+'px';
+  roverEl.style.transform='translate(-50%,-50%)';
+}
+
+/* ---------- loop ---------- */
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=clock.getDelta(); const t=clock.getElapsedTime();
+
+  const maxScroll=document.documentElement.scrollHeight-innerHeight;
+  const scrollTop=window.scrollY||document.documentElement.scrollTop||0;
+  const targetScroll=maxScroll>0?scrollTop/maxScroll:0;
+  currentScroll+=(targetScroll-currentScroll)*0.03;
+
+  mouseX+=(targetMouseX-mouseX)*0.05; mouseY+=(targetMouseY-mouseY)*0.05;
+  outerCursorX+=(cursorX-outerCursorX)*0.2; outerCursorY+=(cursorY-outerCursorY)*0.2;
+  const co=document.querySelector('.cursor-outer'); if(co){ co.style.left=outerCursorX+'px'; co.style.top=outerCursorY+'px'; }
+
+  const scrollVel=Math.abs(targetScroll-currentScroll);
+
+  // which chapter / symbol / side
+  const idx=nearestChapter(currentScroll);
+  const ch=CHAPTERS[idx];
+  const sideOffset = ch.side==='left' ? 1.05 : ch.side==='right' ? -1.05 : 0.0;
+  modelOffsetX += (sideOffset - modelOffsetX)*0.04;
+
+  // symbol morph (active scales up with a little spring overshoot, others down)
+  Object.entries(symbols).forEach(([name,def])=>{
+    const target=(name===ch.sym && introDone)?1:0;
+    def.s += (target-def.s)*0.07;
+    const sc=Math.max(0.0001, def.s*def.baseScale*(introDone?1:0.62));
+    def.group.scale.setScalar(sc);
+    def.group.visible=def.s>0.002;
+  });
+  // per-symbol interactive idle (active symbol only)
+  const act=symbols[ch.sym];
+  if(act && act.idle && act.s>0.04) act.idle({t,dt,mx:mouseX,my:mouseY,scrollVel,scroll:currentScroll,ch});
+
+  // pivot transform — drag + inertia spin, mouse tilt, gentle float
+  if(modelPivot){
+    rotVel *= 0.94;
+    if(!dragging) rotVel += 0.0015;                 // soft idle drift
+    rotPos += rotVel + scrollVel*1.2;               // scroll adds spin energy
+    modelPivot.rotation.y = rotPos + mouseX*0.18;
+    modelPivot.rotation.x = mouseY*0.12 + Math.sin(t*0.5)*0.02;
+    modelPivot.position.x += (modelOffsetX - modelPivot.position.x)*0.05;
+    modelPivot.position.y = -0.3 + Math.sin(t*0.8 + bobPhase)*0.07;
+  }
+  // cursor-reactive key highlight — light tracks the pointer for live reflections
+  if(glowLight){
+    glowLight.position.x += (mouseX*3.2 - glowLight.position.x)*0.06;
+    glowLight.position.y += (-mouseY*2.2+0.5 - glowLight.position.y)*0.06;
+  }
+  if(keyLight){ keyLight.intensity = 24.0 + scrollVel*60.0; } // flare on fast scroll
+
+  updateLogoRover(currentScroll);
+
+  // sparks
+  if(sparkParticles){
+    const pos=sparkParticles.geometry.attributes.position.array;
+    const vel=Math.abs(targetScroll-currentScroll); const sm=1.0+vel*9.0; const turb=vel*0.8;
+    for(let i=0;i<sparkCount;i++){ const k=i*3, d=sparkData[i];
+      pos[k]+=d.speedX*dt*sm; pos[k+1]+=d.speedY*dt*sm; pos[k+2]+=d.speedZ*dt*sm;
+      const sway=d.swayRadius*(1.0+turb*4.0);
+      pos[k]+=Math.sin(t*d.swaySpeed+d.phase)*sway*dt; pos[k+2]+=Math.cos(t*d.swaySpeed+d.phase)*sway*dt;
+      if(pos[k+1]>3.0||Math.abs(pos[k])>3.5||Math.abs(pos[k+2])>3.5){ pos[k+1]=-2.5; pos[k]=(Math.random()-0.5)*3.0; pos[k+2]=(Math.random()-0.5)*3.0; }
+    }
+    sparkParticles.geometry.attributes.position.needsUpdate=true;
+  }
+
+  // camera orbit
+  const phi=currentScroll*Math.PI*2.0;
+  const y=0.5+Math.sin(currentScroll*Math.PI)*0.85;
+  const radius=4.5-Math.sin(currentScroll*Math.PI)*0.6;
+  const x=radius*Math.sin(phi), z=radius*Math.cos(phi);
+  camera.position.lerp(new THREE.Vector3(x,y,z),0.03);
+  camera.lookAt(new THREE.Vector3(modelPivot?modelPivot.position.x*0.6:0,-0.1,0));
+
+  shaderUniforms.uTime.value=t; shaderUniforms.uMouse.value.set(mouseX,-mouseY); shaderUniforms.uScroll.value=currentScroll;
+
+  updateChapters(currentScroll); updateGridDots(currentScroll); updateScenes(currentScroll);
+  renderer.render(scene,camera);
+}
+
+/* ---------- pointer ---------- */
+addEventListener('mousemove', e=>{
+  cursorX=e.clientX; cursorY=e.clientY;
+  const ci=document.querySelector('.cursor-inner'); if(ci){ ci.style.left=cursorX+'px'; ci.style.top=cursorY+'px'; }
+  targetMouseX=(e.clientX/innerWidth)*2-1; targetMouseY=(e.clientY/innerHeight)*2-1;
+  // logo parallax in intro
+  const lp=document.getElementById('logoParallax');
+  if(lp && !introDone){ lp.style.transform=`translate(calc(-50% + ${targetMouseX*16}px), calc(-50% + ${targetMouseY*12}px))`; }
+  // drag-to-spin the 3D object
+  if(dragging){ const dx=e.clientX-lastDragX; rotVel += dx*0.00045; lastDragX=e.clientX; }
+  // logo ghost watermark parallax
+  const lg=document.getElementById('logoGhost');
+  if(lg){ lg.style.transform=`translate(-50%,-50%) translate(${targetMouseX*26}px, ${targetMouseY*20}px) rotate(${currentScroll*40}deg)`; }
+});
+addEventListener('pointerdown', e=>{ if(introDone){ dragging=true; lastDragX=e.clientX; document.querySelector('.cursor-outer')?.classList.add('grab'); } });
+addEventListener('pointerup', ()=>{ dragging=false; document.querySelector('.cursor-outer')?.classList.remove('grab'); });
+addEventListener('resize', onWindowResize);
+
+function setupCursorHover(){
+  const co=document.querySelector('.cursor-outer');
+  document.querySelectorAll('[data-hover]').forEach(el=>{
+    el.addEventListener('mouseenter',()=>co.classList.add('hover'));
+    el.addEventListener('mouseleave',()=>co.classList.remove('hover'));
+  });
+  // magnetic header logo — leans toward the cursor
+  const brand=document.querySelector('.brand'), bl=document.querySelector('.brand-logo');
+  if(brand && bl){
+    brand.addEventListener('mousemove',e=>{ const r=brand.getBoundingClientRect();
+      const dx=e.clientX-(r.left+r.width/2), dy=e.clientY-(r.top+r.height/2);
+      bl.style.transform=`translate(${dx*0.25}px, ${dy*0.3}px) scale(1.08)`; });
+    brand.addEventListener('mouseleave',()=>{ bl.style.transform=''; });
+  }
+}
+
+function setupNavigation(){
+  const links=document.querySelectorAll('.header-nav .nav-link');
+  const targets=[0.00,0.155,0.60,0.745,0.875]; // Home, About, Team, Get Involved, Contact
+  links.forEach((link,i)=>{ link.addEventListener('click',e=>{ e.preventDefault();
+    const ms=document.documentElement.scrollHeight-innerHeight; window.scrollTo({ top:ms*targets[i], behavior:'smooth' }); }); });
+  /* header Donate is now a direct PayPal link (opens in a new tab) */
+}
+
+/* contact form → opens an email to the team */
+function setupContact(){
+  const form=document.getElementById('contactForm'); if(!form) return;
+  form.addEventListener('submit', e=>{
+    e.preventDefault();
+    const name=(document.getElementById('cName').value||'').trim();
+    const email=(document.getElementById('cEmail').value||'').trim();
+    const msg=(document.getElementById('cMsg').value||'').trim();
+    const subject=encodeURIComponent('Project Vikas — message from '+(name||'website'));
+    const body=encodeURIComponent('Name: '+name+'\nEmail: '+email+'\n\n'+msg);
+    window.location.href='mailto:Siddarthsikakolli@gmail.com?subject='+subject+'&body='+body;
+  });
+}
+
+function buildStoryProgress(){
+  const wrap=document.getElementById('storyProgress');
+  CHAPTERS.forEach((c,i)=>{ const d=document.createElement('div'); d.className='story-dash';
+    d.innerHTML=`<div class="story-dash-fill" id="dash-fill-${i}"></div>`; wrap.appendChild(d); });
+}
+
+/* ---------- intro (auto loading sequence -> seamless reveal) ---------- */
+function enterExperience(){
+  if(introDone) return;
+  introDone=true;
+  const intro=document.getElementById('intro'); intro.classList.add('gone');
+  document.documentElement.classList.remove('intro-lock'); document.body.classList.remove('intro-lock');
+  document.body.classList.add('revealing'); // keep the logo above the fading black backdrop
+  setTimeout(()=>document.body.classList.remove('revealing'), 1500);
+  setTimeout(()=>document.getElementById('scrollHint').classList.add('show'),1100);
+}
+function setupIntro(){
+  const it=document.getElementById('introTitle');
+  it.innerHTML=it.textContent.split('').map((ch,i)=> ch===' '?' ':`<span class="ichar" style="animation-delay:${0.7+i*0.05}s">${ch}</span>`).join('');
+  const intro=document.getElementById('intro');
+  const ring=document.getElementById('ringFg');
+  const status=document.getElementById('introStatus');
+  const countEl=document.getElementById('introCount');
+  const lineFill=document.getElementById('introLineFill');
+  const C=590.6; // 2*pi*94
+  const stages=['Initializing','Forging the scales','Gathering the light','Entering'];
+  let p=0, finished=false;
+  const tick=setInterval(()=>{
+    p += Math.random()*2.6 + 1.5;   // slower fill → flashy loading lasts a bit longer
+    if(p>=100){ p=100; clearInterval(tick); }
+    if(ring) ring.style.strokeDashoffset = C*(1-p/100);
+    if(countEl) countEl.textContent = Math.floor(p);
+    if(lineFill) lineFill.style.width = p+'%';
+    if(status) status.textContent = stages[Math.min(stages.length-1, Math.floor(p/100*stages.length))];
+    if(p>=100 && !finished){ finished=true;
+      intro.classList.add('loaded');               // everything fades to black except the logo
+      setTimeout(()=>{ roverState='dock'; }, 1100); // on black, the logo glides to the header top-left
+      setTimeout(enterExperience, 1100+1400);        // then the real site fades in (logo already docked)
+    }
+  }, 110);
+  // let an impatient user skip straight in
+  const skip=()=>{ if(!finished) p=Math.max(p,94); };
+  addEventListener('wheel', skip, {passive:true});
+  addEventListener('touchstart', skip, {passive:true});
+  addEventListener('keydown', skip);
+}
+addEventListener('scroll',()=>{ if(window.scrollY>40) document.getElementById('scrollHint').classList.remove('show'); }, { passive:true });
+
+/* ---------- boot ---------- */
+addEventListener('DOMContentLoaded', ()=>{
+  if('scrollRestoration' in history) history.scrollRestoration='manual';
+  window.scrollTo(0,0); currentScroll=0;
+  splitTitlesIntoChars(); buildStoryProgress(); init(); onWindowResize();
+  setupCursorHover(); setupNavigation(); setupContact(); setupIntro(); animate();
+});
+</script>
+</body>
+</html>
